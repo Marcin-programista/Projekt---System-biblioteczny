@@ -1,0 +1,209 @@
+using System;
+using System.Collections.Generic;
+using System.Reflection;
+using System.Threading.Tasks;
+
+// INTERFEJS + ABSTRAKCJA
+public interface IWypozyczalny
+{
+    bool CzyWypozyczony { get; }
+    void Wypozycz();
+    void Zwroc();
+}
+
+public abstract class MaterialBiblioteczny : IWypozyczalny
+{
+    // WŁAŚCIWOŚCI
+    public int Id { get; protected set; }
+    public string Tytul { get; set; }
+    public bool CzyWypozyczony { get; private set; }
+
+    // KONSTRUKTOR
+    protected MaterialBiblioteczny(int id, string tytul)
+    {
+        Id = id;
+        Tytul = tytul;
+    }
+
+    // POLIMORFIZM
+    public abstract string Opis();
+
+    public virtual void Wypozycz()
+    {
+        if (!CzyWypozyczony)
+            CzyWypozyczony = true;
+    }
+
+    public virtual void Zwroc()
+    {
+        CzyWypozyczony = false;
+    }
+
+    public override string ToString()
+    {
+        return $"{Id}. {Tytul} | Wypożyczony: {CzyWypozyczony}";
+    }
+}
+
+// DZIEDZICZENIE
+public class Ksiazka : MaterialBiblioteczny
+{
+    public string Autor { get; set; }
+
+    public Ksiazka(int id, string tytul, string autor)
+        : base(id, tytul)
+    {
+        Autor = autor;
+    }
+
+    public override string Opis()
+    {
+        return $"Książka: \"{Tytul}\", autor: {Autor}";
+    }
+
+    // PRZECIĄŻANIE OPERATORA
+    public static Ksiazka operator +(Ksiazka a, Ksiazka b)
+    {
+        return new Ksiazka(0, $"{a.Tytul} + {b.Tytul}", $"{a.Autor}, {b.Autor}");
+    }
+}
+
+public class Ebook : MaterialBiblioteczny
+{
+    public double RozmiarMb { get; set; }
+
+    public Ebook(int id, string tytul, double rozmiarMb)
+        : base(id, tytul)
+    {
+        RozmiarMb = rozmiarMb;
+    }
+
+    public override string Opis()
+    {
+        return $"E-book: \"{Tytul}\", rozmiar: {RozmiarMb} MB";
+    }
+}
+
+// TYP OGÓLNY + KOLEKCJA + INDEKSATOR
+public class Repositorium<T> where T : MaterialBiblioteczny
+{
+    private readonly List<T> elementy = new List<T>();
+
+    public void Dodaj(T element)
+    {
+        elementy.Add(element);
+    }
+
+    public int LiczbaElementow => elementy.Count;
+
+    // INDEKSATOR
+    public T this[int index]
+    {
+        get { return elementy[index]; }
+    }
+
+    public IEnumerable<T> Wszystkie()
+    {
+        return elementy;
+    }
+}
+
+// KLASA STATYCZNA
+public static class StatystykiBiblioteki
+{
+    public static int LiczbaWypozyczen { get; private set; }
+
+    public static void ZwiekszLicznik()
+    {
+        LiczbaWypozyczen++;
+    }
+}
+
+public class Biblioteka
+{
+    private readonly Repositorium<MaterialBiblioteczny> repozytorium = new Repositorium<MaterialBiblioteczny>();
+
+    // DELEGACJA + ZDARZENIE
+    public delegate void WypozyczenieHandler(string komunikat);
+    public event WypozyczenieHandler? Wypozyczono;
+
+    public void DodajMaterial(MaterialBiblioteczny material)
+    {
+        repozytorium.Dodaj(material);
+    }
+
+    public MaterialBiblioteczny this[int index]
+    {
+        get { return repozytorium[index]; }
+    }
+
+    public void PokazMaterialy()
+    {
+        foreach (var material in repozytorium.Wszystkie())
+        {
+            Console.WriteLine(material.Opis());
+        }
+    }
+
+    public void Wypozycz(int index)
+    {
+        var material = repozytorium[index];
+        material.Wypozycz();
+
+        StatystykiBiblioteki.ZwiekszLicznik();
+        Wypozyczono?.Invoke($"Wypożyczono: {material.Tytul}");
+    }
+
+    // PROGRAMOWANIE ASYNCHRONICZNE
+    public async Task SymulujZapisDoBazyAsync()
+    {
+        Console.WriteLine("Zapisywanie danych do bazy...");
+        await Task.Delay(1000);
+        Console.WriteLine("Dane zapisane.");
+    }
+}
+
+public class Program
+{
+    public static async Task Main()
+    {
+        Biblioteka biblioteka = new Biblioteka();
+
+        biblioteka.Wypozyczono += komunikat =>
+        {
+            Console.WriteLine($"ZDARZENIE: {komunikat}");
+        };
+
+        Ksiazka k1 = new Ksiazka(1, "Programowanie obiektowe", "Jan Kowalski");
+        Ksiazka k2 = new Ksiazka(2, "C# dla studentów", "Anna Nowak");
+        Ebook e1 = new Ebook(3, "Wzorce projektowe", 15.5);
+
+        biblioteka.DodajMaterial(k1);
+        biblioteka.DodajMaterial(k2);
+        biblioteka.DodajMaterial(e1);
+
+        Console.WriteLine("Lista materiałów:");
+        biblioteka.PokazMaterialy();
+
+        Console.WriteLine("\nWypożyczenie pierwszego elementu:");
+        biblioteka.Wypozycz(0);
+
+        Console.WriteLine($"\nLiczba wypożyczeń: {StatystykiBiblioteki.LiczbaWypozyczen}");
+
+        Console.WriteLine("\nPrzeciążanie operatora +:");
+        Ksiazka polaczona = k1 + k2;
+        Console.WriteLine(polaczona.Opis());
+
+        Console.WriteLine("\nRefleksja - właściwości klasy Ksiazka:");
+        Type typ = typeof(Ksiazka);
+        foreach (PropertyInfo prop in typ.GetProperties())
+        {
+            Console.WriteLine($"- {prop.Name}");
+        }
+
+        Console.WriteLine("\nAsynchroniczny zapis:");
+        await biblioteka.SymulujZapisDoBazyAsync();
+
+        Console.WriteLine("\nKoniec programu.");
+    }
+}
